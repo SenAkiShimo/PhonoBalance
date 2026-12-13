@@ -1,0 +1,10 @@
+{
+  "strength": 1.0,
+  "targetDb": null,
+  "maxBoostDb": 6.0,
+  "maxCutDb": 12.0,
+  "minVoicedMs": 60,
+  "volumeExponent": null,
+  "setNormZero": true,
+  "tailAliasPatterns": ["\\sR$", "\\s-$", "息", "^br", "^breath"]
+}

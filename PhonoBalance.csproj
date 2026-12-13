@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>PhonoBalance</RootNamespace>
+    <AssemblyName>PhonoBalance</AssemblyName>
+    <Version>0.1.0</Version>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <!-- Folder that contains OpenUtau.Core.dll. Override with -p:OpenUtauDir=... -->
+  <PropertyGroup Condition="'$(OpenUtauDir)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">
+    <OpenUtauDir>/Applications/OpenUtau.app/Contents/MacOS</OpenUtauDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="OpenUtau.Core">
+      <HintPath>$(OpenUtauDir)/OpenUtau.Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="tests/**" />
+    <None Include="PhonoBalance.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
