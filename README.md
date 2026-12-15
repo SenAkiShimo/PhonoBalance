@@ -1,28 +1,28 @@
 # PhonoBalance
 
-OpenUtau 批量编辑插件：按原音实际响度，为每个音素写入补偿用的 VOL，使拼接声库中不同原音之间的音量保持一致。
+English | [简体中文](README.zh-CN.md)
 
-An OpenUtau batch-edit plugin that balances per-phoneme volume for concatenative (CV / CVVC / VCV) voicebanks.
+An OpenUtau batch-edit plugin that measures how loud each phoneme actually comes out of the renderer and sets a per-phoneme VOL, so that the phonemes of a concatenative (CV / CVVC / VCV) voicebank play at an even level.
 
-## 原理
+## How it works
 
-- 用当前音轨自己的渲染器（CLASSIC、WORLDLINE-R 等）渲染所选范围，测量每个音素在**渲染结果**中的有声响度。移调、拉伸、flag、重采样器本身带来的响度变化都会被计入。
-- 渲染器会把 DYN 乘进结果，测量时将其除去，因此调音用的 DYN 不影响补偿。
-- 以所处理音素响度的中位数（或指定的 `targetDb`）为目标，调整每个音素的 VOL。默认进行 3 轮"渲染—测量—修正"，第二轮起根据上一轮的实测变化量修正 VOL 与响度的换算关系。
-- 有声部分过短的音素（VC 过渡、`a R` 之类的结尾、呼吸）不单独计算，沿用前一个音素的调整量，避免尾音被单独放大。
-- 默认将处理过的音素的 NORM（P flag）设为 0，避免重采样器再次逐音归一化。
+- The selected range is rendered with the track's own renderer (CLASSIC, WORLDLINE-R, etc.), and the voiced level of each phoneme is measured in the rendered audio. Level changes caused by pitch shifting, stretching, flags and the resampler itself are all taken into account.
+- Renderers apply DYN to their output. It is divided out before measuring, so the DYN curve drawn while tuning does not affect the compensation.
+- Each phoneme's VOL is adjusted toward the median level of the processed phonemes (or a fixed `targetDb`). By default this runs three render–measure–correct passes; from the second pass on, the relation between VOL and level is taken from what the previous pass actually measured.
+- Phonemes with too little voiced audio of their own (VC transitions, endings such as `a R`, breaths) are not measured on their own. They take the adjustment of the phoneme before them, so endings are not boosted by themselves.
+- NORM (the P flag) of the processed phonemes is set to 0 by default, so the resampler does not normalize each note again.
 
-不修改 DYN 曲线，DYN 仍留给调音使用。全部修改合并为一次操作，可撤销。
+The DYN curve is never modified and stays available for tuning. All changes are applied as a single undoable step.
 
-## 环境要求
+## Requirements
 
-- OpenUtau **0.1.576 及以上**。0.1.565 / 0.1.567 不支持外部批量编辑插件。
-- 插件按 OpenUtau 版本编译，升级 OpenUtau 后需要重新编译。
-- .NET 10 SDK（仅编译时需要）。
+- OpenUtau **0.1.576 or later**. 0.1.565 / 0.1.567 do not load external batch-edit plugins.
+- The plugin is compiled against a specific OpenUtau version. Rebuild it after upgrading OpenUtau.
+- .NET 10 SDK (build only).
 
-## 编译与安装（macOS）
+## Build and install (macOS)
 
-默认从 `/Applications/OpenUtau.app/Contents/MacOS/OpenUtau.Core.dll` 引用 OpenUtau。
+By default the project references `/Applications/OpenUtau.app/Contents/MacOS/OpenUtau.Core.dll`.
 
 ```bash
 cd ~/PhonoBalance
@@ -31,46 +31,46 @@ mkdir -p ~/Library/OpenUtau/Plugins/PhonoBalance
 cp bin/Release/net10.0/PhonoBalance.dll bin/Release/net10.0/PhonoBalance.json ~/Library/OpenUtau/Plugins/PhonoBalance/
 ```
 
-OpenUtau 不在默认位置时：
+If OpenUtau is installed elsewhere:
 
 ```bash
 dotnet build -c Release -p:OpenUtauDir="/path/to/folder/containing/OpenUtau.Core.dll"
 ```
 
-Windows 下插件目录为 OpenUtau 所在目录下的 `Plugins` 文件夹。
+On Windows, the plugin folder is `Plugins` next to the OpenUtau executable.
 
-## 使用
+## Usage
 
-1. 在钢琴窗中选中要处理的音符（不选则处理整个分段）。
-2. 打开批量编辑菜单，执行 **PhonoBalance: Balance phoneme volume**。执行期间会渲染数轮，显示进度。
-3. 不满意可直接撤销。
+1. Select the notes to process in the piano roll (nothing selected processes the whole part).
+2. Run **PhonoBalance: Balance phoneme volume** from the batch-edit menu. It renders several passes and shows progress.
+3. Undo if the result is not what you want.
 
-修改歌词、音高、换声库或调整 oto 后，需要重新执行一次。之后的音量表现请用 DYN 调整，不要再手动改 VOL，否则会覆盖补偿值。
+Run it again after changing lyrics, pitch, voicebank or oto. Shape dynamics with DYN afterwards; editing VOL by hand overwrites the compensation.
 
-## 设置
+## Settings
 
-插件目录下的 `PhonoBalance.json`：
+`PhonoBalance.json` in the plugin folder:
 
-| 键 | 默认 | 说明 |
+| Key | Default | Description |
 |---|---|---|
-| `strength` | `1.0` | 补偿强度，0–1 |
-| `targetDb` | `null` | 目标电平（dBFS）。`null` 为所处理音素的中位数 |
-| `maxBoostDb` | `12.0` | 最大提升量 |
-| `maxCutDb` | `12.0` | 最大衰减量 |
-| `minVoicedMs` | `60` | 音素自身区间内有声部分短于此值时，沿用前一音素的调整量 |
-| `volumeExponent` | `null` | 第一轮使用的 VOL 换算指数。`null` 时按渲染器自动选择：CLASSIC 为 2，其他为 1。之后各轮改用实测值 |
-| `passes` | `3` | 渲染—测量—修正的轮数，1–4 |
-| `setNormZero` | `true` | 是否将处理过的音素的 NORM 设为 0 |
-| `tailAliasPatterns` | 见文件 | 始终沿用前一音素增益的 alias（正则表达式） |
+| `strength` | `1.0` | Amount of correction, 0–1 |
+| `targetDb` | `null` | Target level in dBFS. `null` uses the median of the processed phonemes |
+| `maxBoostDb` | `12.0` | Maximum boost |
+| `maxCutDb` | `12.0` | Maximum cut |
+| `minVoicedMs` | `60` | Phonemes with less voiced audio than this take the adjustment of the previous phoneme |
+| `volumeExponent` | `null` | VOL exponent for the first pass. `null` picks by renderer: 2 for CLASSIC, 1 otherwise. Later passes use the measured value |
+| `passes` | `3` | Number of render–measure–correct passes, 1–4 |
+| `setNormZero` | `true` | Set NORM to 0 on processed phonemes |
+| `tailAliasPatterns` | see file | Aliases (regular expressions) that always take the previous phoneme's adjustment |
 
-在 CLASSIC 渲染器中，VOL 既作为音量参数传给重采样器，又作为包络高度由 wavtool 应用，实际增益约为 (VOL/100)²；WORLDLINE-R 系列只应用一次。指数设错时，后续轮次会按实测结果自动纠正。
+In the CLASSIC renderer, VOL is passed to the resampler as its volume and also applied by the wavtool as the envelope height, so the effective gain is about (VOL/100)². The WORLDLINE-R renderers apply it once. If the exponent is off, the following passes correct it from the measurements.
 
-## 已知限制
+## Limitations
 
-- VOL 范围为 0–200，单个音素的提升量有上限。差距较大时可降低 `targetDb`，再用音轨音量整体拉回。
-- 补偿以音素为单位，音素内部为恒定值；音素内部的起伏请用 DYN 处理。
-- 每轮都需要重新渲染被修改的音素，使用较慢的重采样器时耗时较长。
+- VOL ranges from 0 to 200, which limits the boost per phoneme. For large differences, lower `targetDb` and raise the track volume instead.
+- Compensation is one value per phoneme. Use DYN for level changes within a phoneme.
+- Every pass re-renders the changed phonemes, which takes longer with slow resamplers.
 
 ## License
 
-TBD
+[MIT](LICENSE)
