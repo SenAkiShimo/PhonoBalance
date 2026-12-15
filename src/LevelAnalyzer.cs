@@ -1,15 +1,13 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 
 namespace PhonoBalance {
     internal readonly struct Measurement {
         public readonly bool Valid;
-        /// <summary>Median RMS level of the voiced frames after the consonant, in dBFS.</summary>
+        /// <summary>Median RMS level of the voiced frames, in dBFS.</summary>
         public readonly double LevelDb;
-        /// <summary>Total length of voiced frames after the consonant, in ms.</summary>
+        /// <summary>Total length of the voiced frames, in ms.</summary>
         public readonly double VoicedMs;
 
         public Measurement(bool valid, double levelDb, double voicedMs) {
@@ -22,66 +20,42 @@ namespace PhonoBalance {
     }
 
     /// <summary>
-    /// Measures the level of the stable part of an oto entry: from the end of the
-    /// consonant (fixed) region to the cutoff, voiced frames only.
+    /// Level of the voiced frames inside a range of rendered audio.
     /// </summary>
     internal static class LevelAnalyzer {
         const double FrameMs = 40;
         const double HopMs = 10;
         const double MinF0 = 70;
-        const double MaxF0 = 800;
+        const double MaxF0 = 1200;
         const double VoicingThreshold = 0.6;
         const double GateDb = 30;
 
-        static readonly ConcurrentDictionary<string, Measurement> cache = new();
-
-        public static Measurement Measure(string file, double offsetMs, double consonantMs, double cutoffMs,
-                Dictionary<string, (float[] samples, int rate)?> fileCache) {
-            if (string.IsNullOrEmpty(file) || !File.Exists(file)) {
-                return Measurement.Invalid;
-            }
-            long stamp = File.GetLastWriteTimeUtc(file).Ticks;
-            string key = $"{file}|{stamp}|{offsetMs:F3}|{consonantMs:F3}|{cutoffMs:F3}";
-            if (cache.TryGetValue(key, out var cached)) {
-                return cached;
-            }
-            if (!fileCache.TryGetValue(file, out var wav)) {
-                wav = WavReader.TryRead(file, out var s, out var r) ? (s, r) : null;
-                fileCache[file] = wav;
-            }
-            var result = wav == null
-                ? Measurement.Invalid
-                : Measure(wav.Value.samples, wav.Value.rate, offsetMs, consonantMs, cutoffMs);
-            cache[key] = result;
-            return result;
-        }
-
-        public static Measurement Measure(float[] samples, int rate, double offsetMs, double consonantMs, double cutoffMs) {
-            double lengthMs = samples.Length * 1000.0 / rate;
-            double endMs = cutoffMs >= 0 ? lengthMs - cutoffMs : offsetMs - cutoffMs;
-            double startMs = offsetMs + Math.Max(0, consonantMs);
-            endMs = Math.Min(endMs, lengthMs);
-            if (endMs - startMs < FrameMs) {
+        /// <param name="gain">Optional per-sample gain already applied to the audio; it is divided out.</param>
+        public static Measurement Measure(float[] samples, int rate, int start, int end, Func<int, float>? gain = null) {
+            start = Math.Max(0, start);
+            end = Math.Min(samples.Length, end);
+            int frameLen = (int)(FrameMs * rate / 1000);
+            int hop = (int)(HopMs * rate / 1000);
+            if (end - start < frameLen) {
                 return Measurement.Invalid;
             }
 
             int decim = Math.Max(1, (int)Math.Round(rate / 11025.0));
             int dRate = rate / decim;
-            int frameLen = (int)(FrameMs * rate / 1000);
-            int hop = (int)(HopMs * rate / 1000);
-            int first = (int)(startMs * rate / 1000);
-            int last = (int)(endMs * rate / 1000) - frameLen;
+            var buf = new double[frameLen / decim];
+            int minLag = Math.Max(1, (int)(dRate / MaxF0));
+            int maxLag = Math.Min((int)(dRate / MinF0), buf.Length / 2);
 
             var levels = new List<double>();
             var voiced = new List<bool>();
-            var buf = new double[frameLen / decim];
-            int minLag = (int)(dRate / MaxF0);
-            int maxLag = Math.Min((int)(dRate / MinF0), buf.Length / 2);
-
-            for (int p = first; p <= last; p += hop) {
+            for (int p = start; p + frameLen <= end; p += hop) {
                 double energy = 0;
                 for (int i = 0; i < frameLen; ++i) {
                     double v = samples[p + i];
+                    if (gain != null) {
+                        float g = gain(p + i);
+                        v = g > 1e-4f ? v / g : 0;
+                    }
                     energy += v * v;
                 }
                 double rms = Math.Sqrt(energy / frameLen);
@@ -104,7 +78,7 @@ namespace PhonoBalance {
             double gate = levels.Max() - GateDb;
             var picked = new List<double>();
             for (int i = 0; i < levels.Count; ++i) {
-                if (voiced[i] && levels[i] >= gate) {
+                if (voiced[i] && levels[i] >= gate && levels[i] > -90) {
                     picked.Add(levels[i]);
                 }
             }
@@ -112,15 +86,14 @@ namespace PhonoBalance {
                 return new Measurement(true, levels.Max(), 0);
             }
             picked.Sort();
-            double median = picked[picked.Count / 2];
-            return new Measurement(true, median, picked.Count * HopMs);
+            return new Measurement(true, picked[picked.Count / 2], picked.Count * HopMs);
         }
 
         static double Periodicity(double[] x, int minLag, int maxLag) {
             int n = x.Length;
             double mean = x.Average();
             double best = 0;
-            for (int lag = Math.Max(1, minLag); lag <= maxLag; ++lag) {
+            for (int lag = minLag; lag <= maxLag; ++lag) {
                 double xy = 0, xx = 0, yy = 0;
                 for (int i = 0; i + lag < n; ++i) {
                     double a = x[i] - mean;

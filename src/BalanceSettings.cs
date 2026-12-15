@@ -11,11 +11,11 @@ namespace PhonoBalance {
         /// <summary>Target level in dBFS. Null uses the median level of the processed phonemes.</summary>
         [JsonPropertyName("targetDb")] public double? TargetDb { get; set; }
 
-        [JsonPropertyName("maxBoostDb")] public double MaxBoostDb { get; set; } = 6.0;
+        [JsonPropertyName("maxBoostDb")] public double MaxBoostDb { get; set; } = 12.0;
         [JsonPropertyName("maxCutDb")] public double MaxCutDb { get; set; } = 12.0;
 
         /// <summary>
-        /// Phonemes with less voiced audio than this after the consonant are treated as
+        /// Phonemes with less voiced audio than this in their own span are treated as
         /// transitions (VC, endings) and take the gain of the phoneme before them.
         /// </summary>
         [JsonPropertyName("minVoicedMs")] public double MinVoicedMs { get; set; } = 60;
@@ -25,6 +25,9 @@ namespace PhonoBalance {
         /// resampler and the envelope (2), other renderers apply it once (1).
         /// </summary>
         [JsonPropertyName("volumeExponent")] public double? VolumeExponent { get; set; }
+
+        /// <summary>Number of render-and-correct rounds. The second round removes most of the residual error.</summary>
+        [JsonPropertyName("passes")] public int Passes { get; set; } = 3;
 
         /// <summary>Sets NORM (P flag) to 0 on processed phonemes so the resampler does not normalize again.</summary>
         [JsonPropertyName("setNormZero")] public bool SetNormZero { get; set; } = true;
