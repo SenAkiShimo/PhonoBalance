@@ -27,7 +27,7 @@ namespace PhonoBalance {
             var track = project.tracks[part.trackNo];
             var plan = Plan(phonemes, track, settings);
 
-            docManager.StartUndoGroup("command.batch.note", true);
+            docManager.StartUndoGroup();
             try {
                 bool hasNorm = settings.SetNormZero && track.TryGetExpDescriptor(project, UstxFormat.NORM, out _);
                 foreach (var (phoneme, vol) in plan) {
